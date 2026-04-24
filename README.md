@@ -7,7 +7,7 @@ Linux 上基于 [iced](https://iced.rs) 的轻量级 **dmenu** 风格启动器�
 - **`--drun`**（默认在「stdin 为 TTY」时启用）：扫描 XDG `applications` 目录下的 `.desktop` 并启动。
 - **stdin 模式**（管道输入或 `--stdin`）：每行一条候选项，回车后把选中行打印到 stdout（兼容 dmenu 脚本用法）。
 - **模糊过滤**：对显示名与扩展搜索字段做模糊匹配；支持中文等 Unicode（NFKC 归一化）。
-- **缓存**：`drun` 扫描结果缓存到 `~/.cache/loredmenu/drun-cache-v2.json`（可用配置关闭）。
+- **缓存**：`drun` 扫描结果缓存到 `~/.cache/loredmenu/drun-cache-v3.json`（可用配置关闭）。
 - **输入法**：Wayland 下依赖 winit/合成器；说明见 [docs/IME.md](docs/IME.md)。
 
 ## 构建
