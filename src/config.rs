@@ -85,5 +85,5 @@ pub fn cache_dir() -> PathBuf {
 }
 
 pub fn drun_cache_path() -> PathBuf {
-    cache_dir().join("drun-cache-v3.json")
+    cache_dir().join("drun-cache-v4.json")
 }

@@ -9,12 +9,12 @@ pub struct DesktopParse {
     pub ty: Option<String>,
     /// Default `Name=`.
     pub name_default: Option<String>,
-    /// `Name[locale]=` values, in file order.
-    pub name_locales: Vec<String>,
+    /// `Name[locale]=` in file order: (locale tag, value).
+    pub name_locales: Vec<(String, String)>,
     pub generic_default: Option<String>,
-    pub generic_locales: Vec<String>,
+    pub generic_locales: Vec<(String, String)>,
     pub comment_default: Option<String>,
-    pub comment_locales: Vec<String>,
+    pub comment_locales: Vec<(String, String)>,
     /// Tokens from `Keywords=` and `Keywords[locale]=` (split on `;`).
     pub keywords: Vec<String>,
     pub exec: Option<String>,
@@ -55,21 +55,21 @@ impl DesktopParse {
             if let Some(locale) = split_locale_key(key, "Name") {
                 match locale {
                     None => d.name_default = Some(val),
-                    Some(_) => push_unique(&mut d.name_locales, val),
+                    Some(loc) => push_unique_locale(&mut d.name_locales, loc, val),
                 }
                 continue;
             }
             if let Some(locale) = split_locale_key(key, "GenericName") {
                 match locale {
                     None => d.generic_default = Some(val),
-                    Some(_) => push_unique(&mut d.generic_locales, val),
+                    Some(loc) => push_unique_locale(&mut d.generic_locales, loc, val),
                 }
                 continue;
             }
             if let Some(locale) = split_locale_key(key, "Comment") {
                 match locale {
                     None => d.comment_default = Some(val),
-                    Some(_) => push_unique(&mut d.comment_locales, val),
+                    Some(loc) => push_unique_locale(&mut d.comment_locales, loc, val),
                 }
                 continue;
             }
@@ -117,9 +117,12 @@ impl DesktopParse {
         if ty != "Application" {
             return None;
         }
-        let display = combined_display_line(
-            self.name_default.as_deref(),
+
+        let prefs = user_locale_preferences();
+        let display = pick_localized_name(
+            self.name_default.as_ref(),
             &self.name_locales,
+            &prefs,
         )?;
         let exec_raw = self.exec?;
         if !matches!(parse_exec(&exec_raw), Ok(v) if !v.is_empty()) {
@@ -128,26 +131,17 @@ impl DesktopParse {
 
         let mut search = String::new();
         append_search_chunk(&mut search, Some(display.as_str()));
-        for s in self
-            .name_default
-            .iter()
-            .chain(self.name_locales.iter())
-        {
-            append_search_chunk(&mut search, Some(s.as_str()));
+        append_search_chunk(&mut search, self.name_default.as_deref());
+        for (_, v) in &self.name_locales {
+            append_search_chunk(&mut search, Some(v.as_str()));
         }
-        for s in self
-            .generic_default
-            .iter()
-            .chain(self.generic_locales.iter())
-        {
-            append_search_chunk(&mut search, Some(s.as_str()));
+        append_search_chunk(&mut search, self.generic_default.as_deref());
+        for (_, v) in &self.generic_locales {
+            append_search_chunk(&mut search, Some(v.as_str()));
         }
-        for s in self
-            .comment_default
-            .iter()
-            .chain(self.comment_locales.iter())
-        {
-            append_search_chunk(&mut search, Some(s.as_str()));
+        append_search_chunk(&mut search, self.comment_default.as_deref());
+        for (_, v) in &self.comment_locales {
+            append_search_chunk(&mut search, Some(v.as_str()));
         }
         for kw in &self.keywords {
             append_search_chunk(&mut search, Some(kw.as_str()));
@@ -163,6 +157,102 @@ impl DesktopParse {
             action: EntryAction::GioLaunch(desktop_path.to_path_buf()),
         })
     }
+}
+
+/// Preference order from the environment (`LC_*`, `LANG`, `LANGUAGE`).
+fn user_locale_preferences() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |raw: &str| {
+        for tag in strip_locale_encoding(raw) {
+            if tag == "C" || tag == "POSIX" {
+                continue;
+            }
+            if !out.iter().any(|x| x.eq_ignore_ascii_case(&tag)) {
+                out.push(tag);
+            }
+        }
+    };
+
+    if let Ok(s) = std::env::var("LC_ALL") {
+        push(&s);
+    }
+    if let Ok(s) = std::env::var("LC_MESSAGES") {
+        push(&s);
+    }
+    if let Ok(s) = std::env::var("LANG") {
+        push(&s);
+    }
+    if let Ok(lang) = std::env::var("LANGUAGE") {
+        for part in lang.split(':') {
+            push(part.trim());
+        }
+    }
+
+    out
+}
+
+/// `zh_CN.UTF-8` → `["zh_CN"]`; `sr_RS@latin` → `["sr_RS"]`.
+fn strip_locale_encoding(raw: &str) -> Vec<String> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return vec![];
+    }
+    let main = s.split('.').next().unwrap_or(s);
+    let main = main.split('@').next().unwrap_or(main).trim();
+    if main.is_empty() {
+        vec![]
+    } else {
+        vec![main.to_string()]
+    }
+}
+
+/// One visible title: first `Name[locale]` matching user preference, else default `Name=`.
+fn pick_localized_name(
+    default: Option<&String>,
+    locales: &[(String, String)],
+    user_prefs: &[String],
+) -> Option<String> {
+    if !user_prefs.is_empty() {
+        for pref in user_prefs {
+            if let Some((_, v)) = locales
+                .iter()
+                .find(|(loc, _)| loc.eq_ignore_ascii_case(pref))
+            {
+                let t = v.trim();
+                if !t.is_empty() {
+                    return Some(v.clone());
+                }
+            }
+        }
+        for pref in user_prefs {
+            let head = pref
+                .split_once('_')
+                .or_else(|| pref.split_once('-'))
+                .map(|(a, _)| a)
+                .unwrap_or(pref.as_str());
+            if head.len() >= 2
+                && head != pref.as_str()
+                && let Some((_, v)) = locales
+                    .iter()
+                    .find(|(loc, _)| loc.eq_ignore_ascii_case(head))
+            {
+                let t = v.trim();
+                if !t.is_empty() {
+                    return Some(v.clone());
+                }
+            }
+        }
+    }
+
+    default
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            locales
+                .iter()
+                .map(|(_, v)| v.trim().to_string())
+                .find(|s| !s.is_empty())
+        })
 }
 
 /// `None` => key is exactly `base`. `Some(locale)` => `base[locale]`.
@@ -187,23 +277,17 @@ fn push_unique(v: &mut Vec<String>, s: String) {
     }
 }
 
-/// One line in the menu: default `Name` first (if any), then `Name[locale]` with ` · `.
-fn combined_display_line(default: Option<&str>, locales: &[String]) -> Option<String> {
-    let mut parts = Vec::new();
-    if let Some(d) = default.map(str::trim).filter(|s| !s.is_empty()) {
-        parts.push(d.to_string());
+fn push_unique_locale(v: &mut Vec<(String, String)>, tag: &str, val: String) {
+    if val.trim().is_empty() {
+        return;
     }
-    for s in locales {
-        let t = s.trim();
-        if t.is_empty() || parts.iter().any(|p| p == t) {
-            continue;
-        }
-        parts.push(t.to_string());
+    let tag = tag.trim().to_string();
+    if tag.is_empty() {
+        return;
     }
-    if parts.is_empty() {
-        return None;
+    if !v.iter().any(|(t, _)| t.eq_ignore_ascii_case(&tag)) {
+        v.push((tag, val));
     }
-    Some(parts.join(" · "))
 }
 
 fn append_search_chunk(search: &mut String, chunk: Option<&str>) {
