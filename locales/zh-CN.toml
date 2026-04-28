@@ -1,0 +1,33 @@
+# 简体中文界面与提示信息。
+
+search_placeholder = "搜索…"
+title_drun = "loredmenu — 应用"
+title_stdin = "loredmenu — stdin"
+
+empty_stdin_help = "（无输入：请在管道中提供行，例如 `printf '%s\\n' a b | loredmenu`，\n或使用 `--drun` / 配置 default_mode = \"drun\"）"
+
+no_matches = "（无匹配项）"
+enter_no_selection = "Enter：当前无选中项"
+
+stdin_footer = "stdin 模式：Enter 将选中行打印到 stdout，Esc 退出"
+
+hint_drun = "↑↓ 选择 · Enter 确认 · Esc 退出 · PgUp/PgDn 翻页 · Home/End · 双击行启动 · Ctrl+P/N 移动 · Ctrl+Y/E 详情滚动"
+
+hint_stdin = "↑↓ 选择 · Enter 确认（打印到 stdout）· Esc 退出 · PgUp/PgDn 翻页 · Home/End · 双击行确认 · Ctrl+P/N 移动"
+
+desktop_cmd_label = "命令"
+desktop_file_label = "桌面文件"
+
+warn_config_write_failed = "loredmenu: 警告：无法写入默认配置 {path}: {err}\n请手动创建目录或从仓库复制 config.example.toml。"
+
+warn_config_invalid = "loredmenu: 警告：无效配置 {path} — 已忽略整份文件，使用内置默认值。\n解析错误: {err}\n常见原因：TOML 语法（引号/逗号）、default_mode 枚举未知（请用 \"drun\" 或 \"stdin\"）、类型错误。\n请修正该文件或用 config.example.toml 替换。"
+
+warn_config_read_failed = "loredmenu: 警告：无法读取 {path}: {err}\n在文件可读之前将使用内置默认值。"
+
+warn_no_config_dir = "loredmenu: 警告：无法解析 XDG 配置目录（未设置 HOME？）；将使用 ./loredmenu/config.toml"
+
+warn_drun_cache_write = "loredmenu: 警告：无法写入 drun 缓存: {err}"
+
+warn_stdin_read_error = "loredmenu: 警告：stdin 读取错误: {err}"
+
+warn_stdin_utf8_replaced = "loredmenu: 警告：已在 {n} 行 stdin 中用替换方式处理非法 UTF-8（有损解码）"

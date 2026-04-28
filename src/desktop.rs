@@ -1,5 +1,6 @@
 //! Minimal `.desktop` file parsing (freedesktop.org Desktop Entry Spec subset).
 
+use crate::i18n::Catalog;
 use crate::model::{Entry, EntryAction};
 use crate::xdg::desktop_visibility_ok;
 use std::path::Path;
@@ -18,6 +19,8 @@ pub struct DesktopParse {
     /// Tokens from `Keywords=` and `Keywords[locale]=` (split on `;`).
     pub keywords: Vec<String>,
     pub exec: Option<String>,
+    /// `Icon=` (icon name or path).
+    pub icon: Option<String>,
     pub hidden: bool,
     pub no_display: bool,
     pub only_show_in: Vec<String>,
@@ -83,6 +86,11 @@ impl DesktopParse {
             match key {
                 "Type" => d.ty = Some(val),
                 "Exec" => d.exec = Some(val),
+                "Icon" => {
+                    if d.icon.is_none() {
+                        d.icon = Some(val);
+                    }
+                }
                 "Hidden" => d.hidden = val.eq_ignore_ascii_case("true") || val == "1",
                 "NoDisplay" => d.no_display = val.eq_ignore_ascii_case("true") || val == "1",
                 "OnlyShowIn" => {
@@ -106,7 +114,7 @@ impl DesktopParse {
         d
     }
 
-    pub fn into_entry(self, desktop_path: &Path) -> Option<Entry> {
+    pub fn into_entry(self, desktop_path: &Path, catalog: &Catalog) -> Option<Entry> {
         if self.hidden || self.no_display {
             return None;
         }
@@ -124,10 +132,17 @@ impl DesktopParse {
             &self.name_locales,
             &prefs,
         )?;
-        let exec_raw = self.exec?;
+        let exec_raw = self.exec.clone()?;
         if !matches!(parse_exec(&exec_raw), Ok(v) if !v.is_empty()) {
             return None;
         }
+
+        let detail_footer = detail_footer_text(&self, desktop_path, &prefs, &exec_raw, catalog);
+        let icon_name = self
+            .icon
+            .as_ref()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
 
         let mut search = String::new();
         append_search_chunk(&mut search, Some(display.as_str()));
@@ -146,17 +161,50 @@ impl DesktopParse {
         for kw in &self.keywords {
             append_search_chunk(&mut search, Some(kw.as_str()));
         }
-        append_search_chunk(
-            &mut search,
-            Some(desktop_path.to_string_lossy().as_ref()),
-        );
+        // Intentionally do NOT include the full desktop file path in `search_blob`.
+        // Fuzzy matching on long paths causes many unrelated false positives.
 
         Some(Entry {
             display,
             search_blob: search,
             action: EntryAction::GioLaunch(desktop_path.to_path_buf()),
+            detail_footer,
+            icon_name,
         })
     }
+}
+
+fn detail_footer_text(
+    d: &DesktopParse,
+    desktop_path: &Path,
+    prefs: &[String],
+    exec_raw: &str,
+    catalog: &Catalog,
+) -> String {
+    let mut lines = Vec::new();
+    if let Some(t) = pick_localized_name(
+        d.comment_default.as_ref(),
+        &d.comment_locales,
+        prefs,
+    ) {
+        lines.push(t);
+    } else if let Some(t) = pick_localized_name(
+        d.generic_default.as_ref(),
+        &d.generic_locales,
+        prefs,
+    ) {
+        lines.push(t);
+    }
+    lines.push(format!(
+        "{}: {exec_raw}",
+        catalog.desktop_cmd_label
+    ));
+    lines.push(format!(
+        "{}: {}",
+        catalog.desktop_file_label,
+        desktop_path.display()
+    ));
+    lines.join("\n")
 }
 
 /// Preference order from the environment (`LC_*`, `LANG`, `LANGUAGE`).

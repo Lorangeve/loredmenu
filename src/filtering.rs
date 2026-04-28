@@ -25,6 +25,11 @@ pub fn filter_entries(query: &str, entries: &[Entry]) -> Vec<usize> {
         return (0..entries.len()).collect();
     }
 
+    let tokens: Vec<&str> = q.split_whitespace().filter(|t| !t.is_empty()).collect();
+    let latinish = q
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'));
+
     let mut ranked: Vec<(usize, MatchRank)> = entries
         .iter()
         .enumerate()
@@ -32,31 +37,46 @@ pub fn filter_entries(query: &str, entries: &[Entry]) -> Vec<usize> {
             let hay = normalize(&e.search_blob);
             let disp = normalize(&e.display);
 
-            if let Some(s) = matcher
-                .fuzzy_match(&hay, &q)
-                .or_else(|| matcher.fuzzy_match(&disp, &q))
-            {
-                return Some((
-                    i,
-                    MatchRank {
-                        fuzzy: true,
-                        score: s,
-                    },
-                ));
+            // For each query token, require a match. Prefer direct substring matches
+            // (more predictable), and only allow fuzzy matching against the visible label.
+            let mut score_total: i64 = 0;
+            let mut any_fuzzy = false;
+
+            for &t in &tokens {
+                if let Some(pos) = disp.find(t) {
+                    // Strongest signal: visible label contains token.
+                    score_total += 50_000 - pos as i64;
+                    continue;
+                }
+
+                if let Some(pos) = hay.find(t) {
+                    // Weaker: extra search text contains token.
+                    score_total += 10_000 - pos as i64;
+                    continue;
+                }
+
+                if latinish
+                    && let Some(s) = matcher.fuzzy_match(&disp, t)
+                {
+                    // Guard against very loose matches on short tokens.
+                    let min = (t.chars().count() as i64) * 10;
+                    if s >= min {
+                        any_fuzzy = true;
+                        score_total += s;
+                        continue;
+                    }
+                }
+
+                return None;
             }
 
             // Skim often returns no match for CJK-only queries; use literal substring on
             // search text and visible label (same idea as rofi/wofi substring search).
-            let idx = hay
-                .find(&q)
-                .or_else(|| disp.find(&q))
-                .map(|p| p as i64)?;
             Some((
                 i,
                 MatchRank {
-                    fuzzy: false,
-                    // Earlier hit is slightly better; keep below any real fuzzy score bucket via `fuzzy` flag.
-                    score: -(idx + 1),
+                    fuzzy: any_fuzzy,
+                    score: score_total,
                 },
             ))
         })

@@ -2,6 +2,7 @@
 
 use crate::cache;
 use crate::desktop::DesktopParse;
+use crate::i18n::{self, Catalog};
 use crate::model::Entry;
 use crate::xdg;
 use std::collections::BTreeMap;
@@ -9,10 +10,10 @@ use std::path::Path;
 use walkdir::WalkDir;
 
 /// Load all drun entries, using disk cache when fingerprints match.
-pub fn load_drun_entries(cache_enabled: bool) -> Vec<Entry> {
+pub fn load_drun_entries(cache_enabled: bool, catalog: &Catalog) -> Vec<Entry> {
     let fingerprints = scan_fingerprints();
 
-    if cache_enabled && let Some(entries) = cache::try_load(&fingerprints) {
+    if cache_enabled && let Some(entries) = cache::try_load(&fingerprints, i18n::locale_tag()) {
         return entries;
     }
 
@@ -23,7 +24,7 @@ pub fn load_drun_entries(cache_enabled: bool) -> Vec<Entry> {
             continue;
         };
         let d = DesktopParse::from_ini(&content);
-        if let Some(e) = d.into_entry(p) {
+        if let Some(e) = d.into_entry(p, catalog) {
             entries.push(e);
         }
     }
@@ -35,8 +36,9 @@ pub fn load_drun_entries(cache_enabled: bool) -> Vec<Entry> {
             .then_with(|| a.search_blob.cmp(&b.search_blob))
     });
 
-    if cache_enabled && let Err(e) = cache::save(fingerprints, &entries) {
-        eprintln!("loredmenu: warning: could not write drun cache: {e}");
+    if cache_enabled && let Err(e) = cache::save(fingerprints, &entries, i18n::locale_tag()) {
+        let c = i18n::catalog_ref();
+        eprintln!("{}", c.fmt_warn_drun_cache_write(&e.to_string()));
     }
 
     entries

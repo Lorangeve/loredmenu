@@ -1,0 +1,33 @@
+# English UI / messages (default fallback).
+
+search_placeholder = "Search…"
+title_drun = "loredmenu — applications"
+title_stdin = "loredmenu — stdin"
+
+empty_stdin_help = "(No piped input: provide lines on stdin, e.g. `printf '%s\\n' a b | loredmenu`,\nor use `--drun` / set default_mode = \"drun\" in config.)"
+
+no_matches = "(no matches)"
+enter_no_selection = "Enter: nothing selected"
+
+stdin_footer = "Stdin mode: Enter prints the selected line to stdout; Esc quits."
+
+hint_drun = "↑↓ select · Enter confirm · Esc quit · PgUp/PgDn page · Home/End · double-click row to launch · Ctrl+P/N move · Ctrl+Y/E scroll details"
+
+hint_stdin = "↑↓ select · Enter confirm (prints to stdout) · Esc quit · PgUp/PgDn page · Home/End · double-click confirm · Ctrl+P/N move"
+
+desktop_cmd_label = "Command"
+desktop_file_label = "Desktop file"
+
+warn_config_write_failed = "loredmenu: warning: could not write default config {path}: {err}\nCreate the directory manually or copy config.example.toml from the repo."
+
+warn_config_invalid = "loredmenu: warning: invalid config {path} — entire file ignored, using built-in defaults.\nParse error: {err}\nCommon causes: TOML syntax (quotes/commas), unknown default_mode (use \"drun\" or \"stdin\"), or wrong types.\nFix the file or replace it with a fresh copy from config.example.toml."
+
+warn_config_read_failed = "loredmenu: warning: could not read {path}: {err}\nUsing built-in defaults until the file is readable."
+
+warn_no_config_dir = "loredmenu: warning: could not resolve XDG config directory (HOME unset?); using ./loredmenu/config.toml"
+
+warn_drun_cache_write = "loredmenu: warning: could not write drun cache: {err}"
+
+warn_stdin_read_error = "loredmenu: warning: stdin read error: {err}"
+
+warn_stdin_utf8_replaced = "loredmenu: warning: replaced invalid UTF-8 in {n} stdin line(s) (lossy decode)"
