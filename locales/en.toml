@@ -11,9 +11,9 @@ enter_no_selection = "Enter: nothing selected"
 
 stdin_footer = "Stdin mode: Enter prints the selected line to stdout; Esc quits."
 
-hint_drun = "↑↓ select · Enter confirm · Esc quit · PgUp/PgDn page · Home/End · double-click row to launch · Ctrl+P/N move · Ctrl+Y/E scroll main list · Ctrl+Shift+Y/E scroll details"
+hint_drun = "↑↓ select · Enter confirm · Esc quit · PgUp/PgDn page · Home/End · double-click row to launch · Ctrl+P/N move · Ctrl+Y/E scroll details"
 
-hint_stdin = "↑↓ select · Enter confirm (prints to stdout) · Esc quit · PgUp/PgDn page · Home/End · double-click confirm · Ctrl+P/N move · Ctrl+Y/E scroll main list"
+hint_stdin = "↑↓ select · Enter confirm (prints to stdout) · Esc quit · PgUp/PgDn page · Home/End · double-click confirm · Ctrl+P/N move"
 
 desktop_cmd_label = "Command"
 desktop_file_label = "Desktop file"

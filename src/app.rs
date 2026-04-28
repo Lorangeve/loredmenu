@@ -23,10 +23,7 @@ use iced::ContentFit;
 use iced::Length;
 use iced::{Background, Border, Color, Element, Pixels, Subscription, Task, Theme};
 
-/// [`scrollable`] for the main application list (Ctrl+Y / Ctrl+E).
-const LIST_SCROLL_ID: Id = Id::new("loredmenu-list-scroll");
-
-/// [`scrollable`] for the footer detail pane (Ctrl+Shift+Y / Ctrl+Shift+E).
+/// [`scrollable`] for the footer detail pane (Ctrl+Y / Ctrl+E, drun only).
 const DETAIL_SCROLL_ID: Id = Id::new("loredmenu-detail-scroll");
 
 /// How entries were sourced (for window title only).
@@ -61,9 +58,7 @@ pub enum Message {
     Pick(usize),
     /// Move selection by delta in filtered list.
     Move(isize),
-    /// Scroll the main list scrollable (`Ctrl+Y` / `Ctrl+E`).
-    ScrollList(isize),
-    /// Scroll the detail footer (`Ctrl+Shift+Y` / `Ctrl+Shift+E`).
+    /// Scroll the detail footer (`Ctrl+Y` / `Ctrl+E`, drun only).
     ScrollDetail(isize),
     /// Move by one page in the filtered list (`PageUp` / `PageDown`).
     MovePage(isize),
@@ -135,6 +130,17 @@ impl LoredMenu {
     }
 }
 
+/// Reset the drun detail [`scrollable`] to the top (new selection / filter).
+fn detail_scroll_to_top() -> Task<Message> {
+    operation::scroll_to(
+        DETAIL_SCROLL_ID,
+        operation::AbsoluteOffset {
+            x: None,
+            y: Some(0.0),
+        },
+    )
+}
+
 pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
     match message {
         Message::QueryChanged(q) => {
@@ -147,14 +153,22 @@ pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
             state.activation_error = None;
             state.empty_activate_flash = false;
             state.rebuild_filter_keep(prev_entry);
-            Task::none()
+            if state.mode == RunMode::Drun {
+                detail_scroll_to_top()
+            } else {
+                Task::none()
+            }
         }
         Message::Pick(i) => {
             if i < state.filtered.len() {
                 state.selected = i;
             }
             state.activation_error = None;
-            Task::none()
+            if state.mode == RunMode::Drun {
+                detail_scroll_to_top()
+            } else {
+                Task::none()
+            }
         }
         Message::Move(delta) => {
             if state.filtered.is_empty() {
@@ -163,7 +177,11 @@ pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
             let n = state.filtered.len();
             let cur = state.selected as isize + delta;
             state.selected = cur.clamp(0, (n - 1) as isize) as usize;
-            Task::none()
+            if state.mode == RunMode::Drun {
+                detail_scroll_to_top()
+            } else {
+                Task::none()
+            }
         }
         Message::MovePage(dir) => {
             if state.filtered.is_empty() {
@@ -173,7 +191,11 @@ pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
             let n = state.filtered.len();
             let cur = state.selected as isize + dir * page;
             state.selected = cur.clamp(0, (n - 1) as isize) as usize;
-            Task::none()
+            if state.mode == RunMode::Drun {
+                detail_scroll_to_top()
+            } else {
+                Task::none()
+            }
         }
         Message::MoveToEdge(first) => {
             if state.filtered.is_empty() {
@@ -181,7 +203,11 @@ pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
             }
             let n = state.filtered.len();
             state.selected = if first { 0 } else { n - 1 };
-            Task::none()
+            if state.mode == RunMode::Drun {
+                detail_scroll_to_top()
+            } else {
+                Task::none()
+            }
         }
         Message::Activate => {
             if state.filtered.is_empty() {
@@ -198,14 +224,6 @@ pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
                     Task::none()
                 }
             }
-        }
-        Message::ScrollList(dir) => {
-            let step = list_scroll_step(&state.config, state.mode);
-            let dy = step * (dir.signum() as f32);
-            operation::scroll_by(
-                LIST_SCROLL_ID,
-                operation::AbsoluteOffset { x: 0.0, y: dy },
-            )
         }
         Message::ScrollDetail(dir) => {
             if state.mode != RunMode::Drun {
@@ -346,15 +364,11 @@ pub fn view(state: &LoredMenu) -> Element<'_, Message> {
     }
 
     let list_block_h = list_visible_block_height(&state.config, state.mode);
-    let list = container(
-        scrollable(list_col)
-            .id(LIST_SCROLL_ID)
-            .direction(Direction::Vertical(Scrollbar::default()))
-            .height(Length::Fixed(list_block_h))
-            .width(Length::Fill),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill);
+    // Main list is windowed by `visible_range()`; no scrollable so content never exceeds this height.
+    let list = container(list_col)
+        .height(Length::Fixed(list_block_h))
+        .width(Length::Fill)
+        .clip(true);
 
     let footer_h = footer_scroll_height(&state.config, state.mode);
     let footer: Element<'_, Message> = match state.mode {
@@ -472,21 +486,16 @@ fn detail_scroll_step(config: &Config, mode: RunMode) -> f32 {
     (footer_scroll_height(config, mode) * 0.5).max(config.font_size * 1.6)
 }
 
-fn list_scroll_step(config: &Config, mode: RunMode) -> f32 {
-    (list_row_height(config, mode) * 0.85).max(config.font_size * 1.25)
-}
-
 fn hints_row_height(config: &Config) -> f32 {
-    if config.show_shortcut_hints {
-        (config.font_size * 0.72 + 14.0).max(22.0)
-    } else {
-        0.0
+    if !config.show_shortcut_hints {
+        return 0.0;
     }
-}
-
-/// Extra vertical space so activation error + stdin footer fit without clipping.
-fn error_banner_reserve() -> f32 {
-    52.0
+    let fs = (config.font_size * 0.72).max(11.0);
+    // Match footer hints: `text(...).size(fs)` + container `padding([4, 2])`.
+    LineHeight::default()
+        .to_absolute(Pixels(fs))
+        .0
+        + 8.0
 }
 
 fn search_field_height(font_size: f32) -> f32 {
@@ -494,17 +503,30 @@ fn search_field_height(font_size: f32) -> f32 {
     LineHeight::default().to_absolute(text_size).0 + 20.0
 }
 
+/// Inner client height: root `container` padding 12×2 plus the main column (no error banner).
+///
+/// Activation errors use the same slot as a zero-height spacer; if a banner appears it may
+/// slightly compress the layout until the next launch—avoiding a permanent empty band.
 fn window_client_height(config: &Config, mode: RunMode) -> f32 {
+    const OUTER_PAD_V: f32 = 24.0;
+    const GAP_AFTER_SEARCH: f32 = 4.0;
+    const GAP_BEFORE_FOOTER: f32 = 6.0;
+
     let list_block = list_visible_block_height(config, mode);
-    let footer_h = footer_scroll_height(config, mode);
-    let hints = hints_row_height(config);
-    // Outer padding 12×2, input row, gaps 4+6, footer vertical padding (drun), slack
-    list_block
-        + footer_h
+    let footer_inner = footer_scroll_height(config, mode);
+    let footer_outer = match mode {
+        // `view`: outer `container(...).padding([8, 10])` around the detail `scrollable`.
+        RunMode::Drun => footer_inner + 16.0,
+        RunMode::Stdin => footer_inner,
+    };
+
+    OUTER_PAD_V
         + search_field_height(config.font_size)
-        + hints
-        + error_banner_reserve()
-        + 50.0
+        + GAP_AFTER_SEARCH
+        + list_block
+        + GAP_BEFORE_FOOTER
+        + footer_outer
+        + hints_row_height(config)
 }
 
 fn list_icon_px(config: &Config) -> f32 {
@@ -512,9 +534,14 @@ fn list_icon_px(config: &Config) -> f32 {
 }
 
 fn list_row_height(config: &Config, mode: RunMode) -> f32 {
+    // Match list rows: `container(...).padding([6, 10])` => 12px vertical; text uses default line height.
+    let text_h = LineHeight::default()
+        .to_absolute(Pixels(config.font_size))
+        .0;
+    let vertical_pad = 12.0;
     match mode {
-        RunMode::Drun => config.font_size.max(list_icon_px(config)) + 10.0,
-        RunMode::Stdin => config.font_size + 10.0,
+        RunMode::Drun => text_h.max(list_icon_px(config)) + vertical_pad,
+        RunMode::Stdin => text_h + vertical_pad,
     }
 }
 
@@ -617,23 +644,14 @@ fn filter_global_events(
                     return Some(Message::Move(1));
                 }
 
-                let has_shift = modifiers.shift();
                 let ch = letter(modified_key).or_else(|| letter(key));
                 let is_y = matches!(ch, Some('y' | 'Y')) || *physical_key == Code::KeyY;
                 let is_e = matches!(ch, Some('e' | 'E')) || *physical_key == Code::KeyE;
                 if is_y {
-                    return Some(if has_shift {
-                        Message::ScrollDetail(-1)
-                    } else {
-                        Message::ScrollList(-1)
-                    });
+                    return Some(Message::ScrollDetail(-1));
                 }
                 if is_e {
-                    return Some(if has_shift {
-                        Message::ScrollDetail(1)
-                    } else {
-                        Message::ScrollList(1)
-                    });
+                    return Some(Message::ScrollDetail(1));
                 }
             }
 
