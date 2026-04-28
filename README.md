@@ -71,7 +71,8 @@ printf '%s\n' foo bar baz | ./target/release/loredmenu
 | 单击行 | 选中 |
 | 双击行 | 确认（等价 Enter） |
 | Ctrl+P / Ctrl+N | 在列表中上移/下移 |
-| Ctrl+Y / Ctrl+E | 滚动下方详情区（仅 drun） |
+| Ctrl+Y / Ctrl+E | 滚动主列表区域 |
+| Ctrl+Shift+Y / Ctrl+Shift+E | 滚动下方详情区（仅 drun） |
 
 启动失败时，错误会显示在窗口顶部（不仅写入 stderr），便于从快捷键/面板启动时排查。
 

@@ -23,7 +23,10 @@ use iced::ContentFit;
 use iced::Length;
 use iced::{Background, Border, Color, Element, Pixels, Subscription, Task, Theme};
 
-/// [`scrollable`] for the footer detail pane (Ctrl+Y / Ctrl+E).
+/// [`scrollable`] for the main application list (Ctrl+Y / Ctrl+E).
+const LIST_SCROLL_ID: Id = Id::new("loredmenu-list-scroll");
+
+/// [`scrollable`] for the footer detail pane (Ctrl+Shift+Y / Ctrl+Shift+E).
 const DETAIL_SCROLL_ID: Id = Id::new("loredmenu-detail-scroll");
 
 /// How entries were sourced (for window title only).
@@ -58,7 +61,9 @@ pub enum Message {
     Pick(usize),
     /// Move selection by delta in filtered list.
     Move(isize),
-    /// Scroll the detail footer: `-1` = up (Ctrl+Y), `+1` = down (Ctrl+E), Vim-style.
+    /// Scroll the main list scrollable (`Ctrl+Y` / `Ctrl+E`).
+    ScrollList(isize),
+    /// Scroll the detail footer (`Ctrl+Shift+Y` / `Ctrl+Shift+E`).
     ScrollDetail(isize),
     /// Move by one page in the filtered list (`PageUp` / `PageDown`).
     MovePage(isize),
@@ -193,6 +198,14 @@ pub fn update(state: &mut LoredMenu, message: Message) -> Task<Message> {
                     Task::none()
                 }
             }
+        }
+        Message::ScrollList(dir) => {
+            let step = list_scroll_step(&state.config, state.mode);
+            let dy = step * (dir.signum() as f32);
+            operation::scroll_by(
+                LIST_SCROLL_ID,
+                operation::AbsoluteOffset { x: 0.0, y: dy },
+            )
         }
         Message::ScrollDetail(dir) => {
             if state.mode != RunMode::Drun {
@@ -335,6 +348,8 @@ pub fn view(state: &LoredMenu) -> Element<'_, Message> {
     let list_block_h = list_visible_block_height(&state.config, state.mode);
     let list = container(
         scrollable(list_col)
+            .id(LIST_SCROLL_ID)
+            .direction(Direction::Vertical(Scrollbar::default()))
             .height(Length::Fixed(list_block_h))
             .width(Length::Fill),
     )
@@ -455,6 +470,10 @@ fn footer_scroll_height(config: &Config, mode: RunMode) -> f32 {
 
 fn detail_scroll_step(config: &Config, mode: RunMode) -> f32 {
     (footer_scroll_height(config, mode) * 0.5).max(config.font_size * 1.6)
+}
+
+fn list_scroll_step(config: &Config, mode: RunMode) -> f32 {
+    (list_row_height(config, mode) * 0.85).max(config.font_size * 1.25)
 }
 
 fn hints_row_height(config: &Config) -> f32 {
@@ -597,23 +616,24 @@ fn filter_global_events(
                 if *physical_key == Code::KeyN {
                     return Some(Message::Move(1));
                 }
-                if matches!(
-                    letter(modified_key).or_else(|| letter(key)),
-                    Some('y' | 'Y')
-                ) {
-                    return Some(Message::ScrollDetail(-1));
+
+                let has_shift = modifiers.shift();
+                let ch = letter(modified_key).or_else(|| letter(key));
+                let is_y = matches!(ch, Some('y' | 'Y')) || *physical_key == Code::KeyY;
+                let is_e = matches!(ch, Some('e' | 'E')) || *physical_key == Code::KeyE;
+                if is_y {
+                    return Some(if has_shift {
+                        Message::ScrollDetail(-1)
+                    } else {
+                        Message::ScrollList(-1)
+                    });
                 }
-                if matches!(
-                    letter(modified_key).or_else(|| letter(key)),
-                    Some('e' | 'E')
-                ) {
-                    return Some(Message::ScrollDetail(1));
-                }
-                if *physical_key == Code::KeyY {
-                    return Some(Message::ScrollDetail(-1));
-                }
-                if *physical_key == Code::KeyE {
-                    return Some(Message::ScrollDetail(1));
+                if is_e {
+                    return Some(if has_shift {
+                        Message::ScrollDetail(1)
+                    } else {
+                        Message::ScrollList(1)
+                    });
                 }
             }
 
